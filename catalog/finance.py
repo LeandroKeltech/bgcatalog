@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Sum, Q
 from django.utils import timezone
 
-from .models import BoardGame, CashEntry, FinanceAccount, PartnerTransfer, Sale, StockReservation
+from .models import BoardGame, CashEntry, CustomerQuote, FinanceAccount, PartnerTransfer, Sale, StockReservation
 
 ZERO = Decimal('0.00')
 
@@ -100,10 +100,13 @@ def confirm_reserved_sale(reservation_id, actor=None):
     return sales[reservation_id]
 
 
-def lock_reservation_group(reservation_id):
-    """Caller holds the ledger lock; bundle actions always affect the whole quote."""
+def lock_reservation_group(reservation_id, *, whole_quote=False):
+    """Caller holds the ledger lock; lock stock before reservation rows in stable order."""
     initial = StockReservation.objects.get(pk=reservation_id)
-    related = StockReservation.objects.filter(quote_group=initial.quote_group) if initial.quote_group else StockReservation.objects.filter(pk=reservation_id)
+    if whole_quote:
+        related = initial.reactivation_reservations
+    else:
+        related = StockReservation.objects.filter(quote_group=initial.quote_group) if initial.quote_group else StockReservation.objects.filter(pk=reservation_id)
     games = {game.pk: game for game in BoardGame.objects.select_for_update().filter(
         pk__in=related.values('game_id')).order_by('pk')}
     reservations = list(related.select_for_update().order_by('pk'))
@@ -126,6 +129,36 @@ def update_reservation(reservation_id, *, cancel=False, minutes=1440):
         else:
             reservation.expires_at = now + timedelta(minutes=minutes)
         reservation.save()
+
+
+@transaction.atomic
+def reactivate_reservation(reservation_id, *, minutes=1440, actor=None):
+    """Restore an expired order only if every game's stock is still available."""
+    if not isinstance(minutes, int) or not 1 <= minutes <= 1440:
+        raise ValueError('Choose a reservation duration between 1 and 1440 minutes.')
+    lock_ledger()
+    games, reservations = lock_reservation_group(reservation_id, whole_quote=True)
+    now = timezone.now()
+    if any(r.status not in ('active', 'expired') or r.expires_at > now for r in reservations):
+        raise ValueError('Only fully expired reservations can be reactivated. Cancelled or confirmed items cannot be restored.')
+    needed = {}
+    for reservation in reservations:
+        needed[reservation.game_id] = needed.get(reservation.game_id, 0) + reservation.quantity
+    for game_id, quantity in needed.items():
+        game = games[game_id]
+        if game.is_sold or quantity > game.available_quantity:
+            raise ValueError(f'Not enough available stock for {game.name}. No items were reactivated.')
+    expires_at = now + timedelta(minutes=minutes)
+    actor_note = f' by admin #{actor.pk}' if actor else ''
+    note = f'Reactivated at {now.isoformat()}{actor_note}; expires at {expires_at.isoformat()}.'
+    for reservation in reservations:
+        reservation.status = 'active'
+        reservation.expires_at = expires_at
+        reservation.admin_notes = '\n'.join(filter(None, (reservation.admin_notes, note)))
+        reservation.save(update_fields=['status', 'expires_at', 'admin_notes'])
+    quote_ids = {r.customer_quote_id for r in reservations if r.customer_quote_id}
+    CustomerQuote.objects.filter(pk__in=quote_ids).update(expires_at=expires_at)
+    return reservations
 
 
 @transaction.atomic

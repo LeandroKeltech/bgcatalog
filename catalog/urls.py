@@ -53,6 +53,7 @@ urlpatterns = [
     path('admin-panel/reservations/<int:reservation_id>/confirm/', admin_views.confirm_reservation, name='confirm_reservation'),
     path('admin-panel/reservations/<int:reservation_id>/cancel/', admin_views.cancel_reservation, name='cancel_reservation'),
     path('admin-panel/reservations/<int:reservation_id>/extend/', admin_views.extend_reservation, name='extend_reservation'),
+    path('admin-panel/reservations/<int:reservation_id>/reactivate/', admin_views.reactivate_reservation, name='reactivate_reservation'),
     
     # Cart and checkout
     path('cart/', cart_views.view_cart, name='view_cart'),
