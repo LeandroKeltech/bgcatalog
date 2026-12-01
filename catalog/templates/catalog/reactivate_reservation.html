@@ -1,0 +1,26 @@
+{% extends 'catalog/base.html' %}
+{% block title %}Reactivate Reservation{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header"><h1 class="h3 mb-0">Reactivate expired reservation</h1></div>
+    <div class="card-body">
+        {% if reservation.customer_quote_id %}<p class="quote-reference">Quote: {{ reservation.customer_quote_id }}</p>{% endif %}
+        <p>Reserve these games again from now. All items in this order will be reactivated together, keeping their original prices and discounts.</p>
+        <p>Stock is checked again when you confirm. If any game is unavailable, the order stays expired.</p>
+        <ul>
+            {% for line in reactivation_lines %}
+            <li>{{ line.quantity }} × {{ line.game.name }}{% if line.quoted_unit_price != None %} — €{{ line.quoted_unit_price|floatformat:2 }} per copy{% endif %}</li>
+            {% endfor %}
+        </ul>
+        <form method="post">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label" for="reactivation-minutes">Reserve from now (minutes; 1440 = 24 hours)</label>
+                <input id="reactivation-minutes" type="number" name="minutes" class="form-control" value="{{ minutes }}" min="1" max="1440" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Reactivate reservation</button>
+            <a href="{% url 'reservation_management' %}?status=expired" class="btn btn-secondary">Back to expired reservations</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

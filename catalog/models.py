@@ -381,6 +381,15 @@ class StockReservation(models.Model):
         if not self.quote_group:
             return StockReservation.objects.none()
         return StockReservation.objects.filter(quote_group=self.quote_group).select_related('game').order_by('id')
+
+    @property
+    def reactivation_reservations(self):
+        """Restore the complete customer order, or a legacy promotion bundle."""
+        if self.customer_quote_id:
+            return StockReservation.objects.filter(customer_quote_id=self.customer_quote_id)
+        if self.quote_group:
+            return StockReservation.objects.filter(quote_group=self.quote_group)
+        return StockReservation.objects.filter(pk=self.pk)
     
     @property
     def time_remaining(self):

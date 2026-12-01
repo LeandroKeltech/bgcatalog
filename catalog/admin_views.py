@@ -10,7 +10,7 @@ from django.db.models import Q, Sum
 from django.core.paginator import Paginator
 from django.db.models.deletion import ProtectedError
 from .forms import InventoryForm
-from .finance import confirm_reserved_sale
+from .finance import confirm_reserved_sale, reactivate_reservation as reactivate_expired_reservation
 from .models import BoardGame, StockReservation
 
 
@@ -185,3 +185,28 @@ def extend_reservation(request, reservation_id):
     
     context = {'reservation': reservation}
     return render(request, 'catalog/extend_reservation.html', context)
+
+
+@admin_group_required
+def reactivate_reservation(request, reservation_id):
+    """Review an expired order; only a CSRF-protected POST restores its stock hold."""
+    reservation = get_object_or_404(StockReservation.objects.select_related('game'), pk=reservation_id)
+    lines = reservation.reactivation_reservations.select_related('game').order_by('pk')
+    duration = request.POST.get('minutes', '1440')
+    if request.method == 'POST':
+        try:
+            minutes = int(duration)
+        except (TypeError, ValueError):
+            minutes = 0
+        try:
+            restored = reactivate_expired_reservation(reservation.pk, minutes=minutes, actor=request.user)
+        except ValueError as error:
+            messages.error(request, str(error))
+            return render(request, 'catalog/reactivate_reservation.html', {
+                'reservation': reservation, 'reactivation_lines': lines, 'minutes': duration,
+            }, status=400)
+        messages.success(request, f'{len(restored)} reservation item(s) reactivated for {minutes} minutes.')
+        return redirect('reservation_management')
+    return render(request, 'catalog/reactivate_reservation.html', {
+        'reservation': reservation, 'reactivation_lines': lines, 'minutes': duration,
+    })

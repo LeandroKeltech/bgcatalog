@@ -337,6 +337,15 @@ deducting stock again. Recorded transactions are retained as an audit trail.
 5. Admin can confirm sale (reduces stock), cancel, or extend the reservation
 6. Expired reservations stop reducing available stock
 
+In **Admin Panel > Reservations**, select **Expired** and choose **Reactivate**
+to review an expired order. Confirm a new hold of up to 24 hours (24 hours by
+default). Reactivation checks current unreserved stock under database row locks
+and restores the complete order together, including promotion bundles. If any
+game is sold out or held by another customer, nothing is reactivated. Cancelled,
+confirmed, and still-active orders cannot be reactivated. Original quoted prices,
+discounts, reference and creation dates are preserved; the new expiry and acting
+admin are recorded in the reservation notes.
+
 Set `WHATSAPP_SHOP_NUMBER=+353899402153` in the local `.env` or deployment environment.
 This uses a `wa.me` link and needs no WhatsApp API credentials. The site does not
 send WhatsApp messages or quote emails automatically. The message includes the
