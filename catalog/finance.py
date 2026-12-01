@@ -2,6 +2,7 @@
 
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import timedelta
+import uuid
 
 from django.db import transaction
 from django.db.models import Sum, Q
@@ -10,6 +11,40 @@ from django.utils import timezone
 from .models import BoardGame, CashEntry, CustomerQuote, FinanceAccount, PartnerTransfer, Sale, StockReservation
 
 ZERO = Decimal('0.00')
+
+
+def purchase_key(sale):
+    """Use checkout identity, never a customer's name, to group a purchase."""
+    if sale.reservation_id:
+        if sale.reservation.customer_quote_id:
+            return ('quote', sale.reservation.customer_quote_id)
+        if sale.reservation.quote_group:
+            return ('bundle', sale.reservation.quote_group)
+    return ('sale', sale.pk)
+
+
+def purchase_sales(sale):
+    key, value = purchase_key(sale)
+    sales = Sale.objects.select_related('reservation').prefetch_related('entries')
+    if key == 'quote':
+        return sales.filter(reservation__customer_quote_id=value)
+    if key == 'bundle':
+        return sales.filter(reservation__quote_group=value)
+    return sales.filter(pk=value)
+
+
+def group_purchases(sales):
+    purchases = {}
+    for sale in sales:
+        key = purchase_key(sale)
+        if key not in purchases:
+            purchases[key] = {'sale': sale, 'sales': [], 'total': ZERO, 'received': ZERO, 'outstanding': ZERO}
+        purchase = purchases[key]
+        purchase['sales'].append(sale)
+        purchase['total'] += sale.total
+        purchase['received'] += sale.received
+        purchase['outstanding'] += sale.outstanding
+    return list(purchases.values())
 
 
 def lock_ledger():
@@ -179,6 +214,47 @@ def record_cash(*, sale, kind, holder, amount, date, method, reference, notes, r
     entry.full_clean()
     entry.save()
     return entry
+
+
+@transaction.atomic
+def record_purchase_receipt(*, sale_ids, amount, expected_total, holder, date, method,
+                            reference, notes, request_id, actor=None):
+    """Allocate one confirmed receipt, atomically, across the selected unpaid lines."""
+    lock_ledger()
+    request_id = uuid.UUID(str(request_id))
+    sale_ids = set(sale_ids)
+    # The first allocation keeps the form token. Other allocations have stable
+    # derived tokens, so retrying the same confirmation cannot collect twice.
+    tokens = [request_id] + [uuid.uuid5(request_id, str(pk)) for pk in sale_ids]
+    if CashEntry.objects.filter(request_id=request_id).exists():
+        return list(CashEntry.objects.filter(request_id__in=tokens).order_by('sale_id'))
+    sales = list(Sale.objects.select_for_update().filter(pk__in=sale_ids)
+                 .prefetch_related('entries').order_by('sale_date', 'pk'))
+    if not sales or len(sales) != len(sale_ids):
+        raise ValueError('Some selected sales are no longer available. Review your selection.')
+    total = sum((sale.outstanding for sale in sales), ZERO)
+    if total != expected_total:
+        raise ValueError('The outstanding balance changed. Go back and review the current amounts before recording payment.')
+    if amount <= ZERO or amount > total:
+        raise ValueError(f'Enter a payment greater than zero and no more than €{total:.2f}.')
+    unpaid = [sale for sale in sales if sale.outstanding > ZERO]
+    if any(date < sale.sale_date for sale in unpaid):
+        raise ValueError('The payment date cannot be before any selected unpaid sale date.')
+    remaining = amount
+    entries = []
+    for sale in unpaid:
+        allocated = min(remaining, sale.outstanding)
+        entry = CashEntry(sale=sale, kind='receipt', holder=holder, amount=allocated,
+                          date=date, method=method, reference=reference, notes=notes,
+                          request_id=request_id if not entries else uuid.uuid5(request_id, str(sale.pk)),
+                          recorded_by=actor)
+        entry.full_clean()
+        entry.save()
+        entries.append(entry)
+        remaining -= allocated
+        if remaining == ZERO:
+            break
+    return entries
 
 
 @transaction.atomic

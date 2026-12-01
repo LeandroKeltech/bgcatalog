@@ -139,7 +139,7 @@ def confirm_reservation(request, reservation_id):
         try:
             with transaction.atomic():
                 sale = confirm_reserved_sale(reservation.pk, actor=request.user)
-                messages.success(request, 'Sale confirmed and stock updated. Promotion bundles are confirmed together; record payments against the linked sales when received.')
+                messages.success(request, 'Sale confirmed and stock updated. Use Receive purchase payment to record money received for the confirmed items in this purchase together.')
                 return redirect('sale_detail', sale_id=sale.pk)
         except ValueError as e:
             messages.error(request, str(e))

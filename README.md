@@ -310,7 +310,7 @@ game have different final prices, checkout creates separate paid/free or differe
 priced reservation lines. The quoted amounts and mechanic are saved. All items in
 a cart promotion are confirmed, extended or cancelled together to prevent taking a
 free item without its qualifying purchases. Confirmation creates linked sales;
-payments are recorded per sale, while free lines have no amount due. A quote remains
+payments can be recorded for the purchase together, while free lines have no amount due. A quote remains
 valid at its saved price if the promotion is edited, paused, deleted or expires.
 
 ### Sales, receipts and partner reconciliation
@@ -320,6 +320,21 @@ Use `/admin-panel/finances/` to record sales, payments, customer refunds and par
 transfers, and export the transaction ledger as CSV. Confirming a reservation
 creates an unpaid sale and deducts stock. Record actual payments separately;
 historical spreadsheet sales are not assumed to have been paid.
+
+Finances opens on **To collect**, with sales from the same checkout grouped into
+one purchase. **Receive €X** opens a single payment form with the remaining balance
+prefilled. Enter a smaller amount for a partial payment; it is applied to the
+oldest unpaid sale first, skipping free or already-paid lines. Only confirmed
+sales are included. Purchases are linked by checkout or legacy promotion bundle,
+never just by customer name.
+
+For accumulated receipts, select unpaid purchases and choose **Receive selected
+payments**, review the combined total, then enter the recipient, payment method
+and date once. Bulk receipt settles every selected purchase in full; use separate
+selections when payment details differ. Search and payment-status filters help
+find purchases. The confirmation rechecks balances atomically and rejects stale
+amounts; resubmitting the same confirmation does not duplicate receipts. Individual
+sale details retain their own payment/refund form and history.
 
 The partner receives 50% of net money received (receipts minus customer refunds),
 rounded to cents across the ledger. Payments received directly by the partner and
