@@ -98,6 +98,29 @@ class CashForm(LedgerForm):
     notes = forms.CharField(widget=forms.Textarea, required=False)
 
 
+class PurchaseReceiptForm(CashForm):
+    kind = None
+    selection = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, total, bulk=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.bulk = bulk
+        self.total = total
+        self.fields['holder'].label = 'Money received by'
+        self.fields['amount'].initial = total
+        self.fields['amount'].widget.attrs['max'] = str(total)
+        if bulk:
+            self.fields['amount'].widget = forms.HiddenInput()
+        else:
+            self.fields['amount'].help_text = 'The full balance is prefilled. Enter a smaller amount for a partial payment.'
+
+    def clean_amount(self):
+        amount = self.cleaned_data['amount']
+        if self.bulk and amount != self.total:
+            raise forms.ValidationError('Bulk payments must settle the full selected balance.')
+        return amount
+
+
 class TransferForm(LedgerForm):
     direction = forms.ChoiceField(choices=PartnerTransfer.DIRECTION_CHOICES)
     amount = forms.DecimalField(min_value=Decimal('0.01'), max_digits=12, decimal_places=2, label='Amount (€)')

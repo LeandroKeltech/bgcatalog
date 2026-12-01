@@ -1,0 +1,31 @@
+{% extends 'catalog/base.html' %}
+{% block title %}{% if bulk %}Receive payments in bulk{% else %}Receive purchase payment{% endif %}{% endblock %}
+{% block content %}
+{% include 'catalog/includes/staff_nav.html' %}
+<h1>{% if bulk %}Receive payments in bulk{% else %}Receive purchase payment{% endif %}</h1>
+<p class="text-muted">{% if bulk %}Settle the selected purchases in full. These payment details apply to every selected purchase; select separate groups when the recipient, method or date differs.{% else %}Record one payment for the confirmed items in this purchase. The balance is already filled in. You can reduce the amount for a partial payment.{% endif %}</p>
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="card mb-3"><div class="card-body">
+            <h2 class="h4">{% if bulk %}Selected purchases{% else %}Purchase summary{% endif %}</h2>
+            {% for purchase in purchases %}
+            <div class="mb-3">
+                <h3 class="h5">{{ purchase.sale.customer_name|default:'Unnamed customer' }}</h3>
+                <ul class="list-unstyled">{% for sale in purchase.sales %}<li><a href="{% url 'sale_detail' sale.pk %}">{{ sale.game_name }}</a> · {{ sale.quantity }} × €{{ sale.unit_price|floatformat:2 }}<span class="d-block text-muted small">To collect: €{{ sale.outstanding|floatformat:2 }}</span></li>{% endfor %}</ul>
+                {% if bulk %}<p>Purchase balance: <strong>€{{ purchase.outstanding|floatformat:2 }}</strong></p>{% endif %}
+            </div>
+            {% endfor %}
+            <p class="h4 mb-0">Total to collect: €{{ total|floatformat:2 }}</p>
+        </div></section>
+        {% if not bulk %}<p class="small text-muted">Partial payments are applied to the oldest unpaid sale first. Free items and amounts already paid are skipped.</p>{% endif %}
+    </div>
+    <div class="col-lg-7">
+        <form method="post" class="card admin-form"><div class="card-body">
+            <h2 class="h4">Payment details</h2>
+            {% csrf_token %}{% include 'catalog/includes/form_fields.html' %}
+            <div class="action-row mt-4"><button type="submit" class="btn btn-primary">{% if bulk %}Receive €{{ total|floatformat:2 }}{% else %}Confirm payment{% endif %}</button><a class="btn btn-outline-secondary" href="{% url 'finance_dashboard' %}">Cancel</a></div>
+            <p class="small text-muted mt-3 mb-0">Record money already received. Partner reconciliation updates automatically.</p>
+        </div></form>
+    </div>
+</div>
+{% endblock %}

@@ -35,6 +35,7 @@ urlpatterns = [
     path('admin-panel/promotions/<int:promotion_id>/toggle/', promotion_views.promotion_toggle, name='promotion_toggle'),
     path('admin-panel/game/new/', admin_views.new_game, name='new_game'),
     path('admin-panel/finances/', finance_views.finance_dashboard, name='finance_dashboard'),
+    path('admin-panel/finances/receive/', finance_views.receive_payment, name='receive_payment'),
     path('admin-panel/finances/sale/new/', finance_views.new_sale, name='new_sale'),
     path('admin-panel/finances/sale/<int:sale_id>/', finance_views.sale_detail, name='sale_detail'),
     path('admin-panel/finances/transfer/', finance_views.partner_transfer, name='partner_transfer'),
